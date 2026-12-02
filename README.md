@@ -450,6 +450,33 @@ RedPajama-V2 calibration sequences, run with gptqmodel's Marlin kernel). Full ta
 - **Quality.** Quantizing the untied lm_head to int4 raises PPL from 10.90 to 12.90. HQQ did not help.
   GPTQ calibration recovers most of the loss (9.72).
 
+### 5.6 Demo: watch the schemes generate side by side
+
+`demo/index.html` replays the same prompt decoded by BF16 AR, BF16 + speculative decoding,
+GPTQ-Marlin AR and GPTQ-Marlin + speculative decoding, as lanes that fill in at the recorded
+speed. Pick the prompt and the schemes, then press Play. Draft tokens the 8B model accepted are
+highlighted, so the bursts of speculative decoding are visible. It is a static page: open it in
+any browser, no GPU or server needed.
+
+The data comes from real timed runs. Record it on a GPU, one target per call:
+
+~~~bash
+python demo/record.py --target bf16          # BF16 AR + speculative (gamma 4)
+python demo/record.py --target gptq-w4g128   # GPTQ-Marlin AR + speculative (gamma 2)
+python demo/record.py --target bf16 --prompt "Explain why the sky is blue."   # extra prompt
+~~~
+
+Each call writes `demo/recordings/<target>.json` and embeds all recordings into
+`demo/index.html` (`--bundle` only re-embeds). Every prompt runs twice per mode; the first,
+untimed run compiles the CUDA graphs, the second is timed, and the page shows the moment each
+token reached the host. Pass the same prompts to every target. Any scheme of
+`scripts/quant_spec.py` works as a target; torchao schemes take 20–55 min to compile.
+
+To turn the replays into videos, run `python demo/record_video.py` (needs `pip install playwright`,
+`python -m playwright install chromium` and ffmpeg). It renders the page frame by frame under a
+fake clock, so the video's timeline equals the recorded one, and writes one 1920×1080 MP4 per
+prompt to `demo/videos/` (`--speed 0.25` for slow motion).
+
 ## 6. Troubleshooting
 
 | Symptom | Fix |
@@ -492,6 +519,12 @@ scripts/
   run_benchmark.sh          bash/sbatch wrapper: checks + tests + benchmark + summary
   summarize.py              results.json -> results/<gpu>-<mode>/summary.md
 tests/                      CPU tests with toy models, incl. end-to-end benchmark dry run
+demo/
+  record.py                 records per-token timings of each scheme on a GPU
+  index.html                static replay page with the recordings embedded
+  recordings/               one JSON file per target scheme
+  record_video.py           renders the replays to MP4 (Playwright + ffmpeg)
+  videos/                   one MP4 per prompt
 ~~~
 
 CLI: `python -m acceleratellm {doctor, validate, check-models, baseline, speculative} --config <yaml>`.
